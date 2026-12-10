@@ -34,6 +34,21 @@ def generate_scenario_no_sets(rng):
     return a, b
 
 
+@pytest.mark.parametrize("syntax", ["compact", "explicit", "symmetric", "rightonly"])
+@pytest.mark.parametrize(("number", "boolean"), [(0, False), (1, True)])
+def test_diff_distinguishes_booleans_from_numbers(syntax, number, boolean):
+    differ = JsonDiffer(syntax=syntax)
+    assert differ.similarity(number, boolean) == 0.0
+    assert differ.similarity(boolean, number) == 0.0
+    assert differ.similarity(number, float(number)) == 1.0
+
+    # Test one value directly, one through the object diff, and one through
+    # list alignment. Check changed output even in non-patchable syntaxes.
+    assert differ.diff(number, boolean) != {}
+    assert differ.diff({"value": boolean}, {"value": number}) != {}
+    assert differ.diff([number], [boolean]) != {}
+
+
 class JsonDiffTests(unittest.TestCase):
 
     def test_a(self):

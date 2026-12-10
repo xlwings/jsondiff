@@ -945,7 +945,9 @@ class JsonDiffer:
             return self._list_diff(a, b)
         elif isinstance(a, set) and isinstance(b, set):
             return self._set_diff(a, b)
-        elif a != b:
+        # JSON booleans and numbers are distinct, even when Python compares
+        # their values equal (for example, True == 1).
+        elif isinstance(a, bool) != isinstance(b, bool) or a != b:
             return self.options.syntax.emit_value_diff(a, b, 0.0), 0.0
         else:
             return self.options.syntax.emit_value_diff(a, b, 1.0), 1.0
