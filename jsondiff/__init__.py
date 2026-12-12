@@ -379,6 +379,12 @@ class CompactJsonDiffSyntax:
                         "use syntax='symmetric' for a diff that can be reversed")
                 if k not in b:
                     raise ValueError(f"The structure has no key {k!r}, which this diff does not add")
+                if isinstance(v, dict) and v == b[k]:
+                    # a key added, or given a new dict, is written as its new value; a change inside a
+                    # dict that was kept never equals the dict it made, so this is never a nested diff
+                    raise ValueError(
+                        f"The compact diff adds the key {k!r} or replaces its value, and keeps no old value; "
+                        "use syntax='symmetric' for a diff that can be reversed")
                 b[k] = self.unpatch(b[k], v)
             return b
         if isinstance(b, (list, tuple)):
