@@ -6,6 +6,9 @@ Diff JSON and JSON-like structures in Python.
 
 ``pip install jsondiff``
 
+Python 3.11+ is tested in CI. Python 3.8 through 3.10 are still supported on a
+best-effort basis but are not actively tested.
+
 ## Quickstart
 
 ```python
