@@ -1,4 +1,5 @@
 import io
+import json
 import logging
 import os.path
 import sys
@@ -47,6 +48,17 @@ def test_diff_distinguishes_booleans_from_numbers(syntax, number, boolean):
     assert differ.diff(number, boolean) != {}
     assert differ.diff({"value": boolean}, {"value": number}) != {}
     assert differ.diff([number], [boolean]) != {}
+
+
+@pytest.mark.parametrize("syntax", ["compact", "symmetric"])  # the syntaxes that can patch
+@pytest.mark.parametrize(("number", "boolean"), [(0, False), (1, True)])
+@pytest.mark.parametrize("shape", [lambda v: v, lambda v: {"value": v}, lambda v: [v]], ids=["value", "object", "list"])
+def test_patch_round_trip_keeps_booleans_and_numbers_apart(syntax, number, boolean, shape):
+    differ = JsonDiffer(syntax=syntax)
+    for a, b in ((shape(number), shape(boolean)), (shape(boolean), shape(number))):
+        patched = differ.patch(a, differ.diff(a, b))
+        # True == 1 and [0] == [False] in Python, so compare the JSON text
+        assert json.dumps(patched) == json.dumps(b)
 
 
 class JsonDiffTests(unittest.TestCase):
