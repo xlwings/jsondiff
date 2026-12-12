@@ -343,6 +343,75 @@ class CompactJsonDiffSyntax:
                 return a
         return d
 
+    def unpatch(self, b, d):
+        """
+        Reverses a compact diff on a JSON structure to produce the original structure.
+
+        A compact diff writes neither the value a key lost nor the value it replaced, so it can only be
+        reversed where every change it records still carries what it replaced: a diff that records
+        nothing, a set's added and discarded members, and a list's inserted elements. Anywhere else the
+        information is gone, and this raises ValueError naming what cannot be restored instead of
+        returning a structure that only looks like the original. `syntax='symmetric'` keeps both sides
+        of every change and can always be reversed.
+
+        :param b: The modified JSON structure.
+        :param d: The compact diff that was applied.
+        :return: The original JSON structure before the diff was applied.
+        :raises ValueError: The diff does not hold what would be needed to go back.
+        """
+        if not isinstance(d, dict):
+            raise ValueError(
+                "A compact diff of a whole value holds only the new value, so the old one cannot be "
+                "restored from it; use syntax='symmetric' for a diff that can be reversed")
+        if not d:
+            return b
+        if replace in d:
+            raise ValueError(
+                "This compact diff replaced a dict with another and kept only the new one; use "
+                "syntax='symmetric' for a diff that can be reversed")
+        if isinstance(b, dict):
+            b = dict(b)
+            for k, v in d.items():
+                if k is delete:
+                    keys = ', '.join(sorted(str(key) for key in v))
+                    raise ValueError(
+                        f"The compact diff removes the keys {keys} and keeps neither key's old value; "
+                        "use syntax='symmetric' for a diff that can be reversed")
+                if k not in b:
+                    raise ValueError(f"The structure has no key {k!r}, which this diff does not add")
+                if isinstance(v, dict) and v == b[k]:
+                    # a key added, or given a new dict, is written as its new value; a change inside a
+                    # dict that was kept never equals the dict it made, so this is never a nested diff
+                    raise ValueError(
+                        f"The compact diff adds the key {k!r} or replaces its value, and keeps no old value; "
+                        "use syntax='symmetric' for a diff that can be reversed")
+                b[k] = self.unpatch(b[k], v)
+            return b
+        if isinstance(b, (list, tuple)):
+            if delete in d:
+                raise ValueError(
+                    "The compact diff removes list items and keeps neither item's value; use "
+                    "syntax='symmetric' for a diff that can be reversed")
+            if [key for key in d if key is not insert]:
+                raise ValueError(
+                    "The compact diff changes list items in place and keeps only their new values; use "
+                    "syntax='symmetric' for a diff that can be reversed")
+            original_type = type(b)
+            b = list(b)
+            for position, _ in reversed(d[insert]):
+                b.pop(position)
+            return original_type(b) if original_type is not list else b
+        if isinstance(b, set):
+            b = set(b)
+            for value in d.get(add, ()):
+                b.discard(value)
+            for value in d.get(discard, ()):
+                b.add(value)
+            return b
+        raise ValueError(
+            f"A compact diff cannot be reversed against a {type(b).__name__}; use "
+            "syntax='symmetric' for a diff that can be reversed")
+
 
 class ExplicitJsonDiffSyntax:
     """

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+`unpatch` works with the default (compact) syntax where the diff kept what it replaced (inserted list items,
+added and discarded set members, nothing at all), and raises ValueError naming what it cannot restore
+otherwise, instead of failing with an AttributeError or a bare NotImplementedError.
+
 ## 2.2.1 (Aug, 28th 2024)
 
 Protect Symbol.__eq__ by instance check
