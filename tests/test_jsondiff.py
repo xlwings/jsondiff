@@ -11,7 +11,7 @@ from jsondiff import diff, replace, add, discard, insert, delete, JsonDiffer
 
 from .utils import generate_random_json, perturbate_json
 
-from hypothesis import given, settings, strategies
+from hypothesis import example, given, settings, strategies
 
 
 logging.basicConfig(
@@ -59,6 +59,30 @@ def test_patch_round_trip_keeps_booleans_and_numbers_apart(syntax, number, boole
         patched = differ.patch(a, differ.diff(a, b))
         # True == 1 and [0] == [False] in Python, so compare the JSON text
         assert json.dumps(patched) == json.dumps(b)
+
+
+# Small JSON values, including empty containers. Independent a/b pairs and tiny alphabets give lone
+# key additions and near-identical structures, which generate_random_json/perturbate_json never make.
+json_leaves = (strategies.none() | strategies.booleans() | strategies.integers(-3, 3)
+               | strategies.text("abc", max_size=2))
+json_values = strategies.recursive(
+    json_leaves,
+    lambda kids: strategies.lists(kids, max_size=3)
+    | strategies.dictionaries(strategies.text("abc", max_size=2), kids, max_size=3),
+    max_leaves=8)
+
+
+@given(json_values, json_values)
+@example({}, {"": {}})  # an added key holding {} must not read as "no change"
+@example({"k": 1}, {"k": 1, "x": {"y": {}}})
+@settings(max_examples=1000)
+def test_compact_unpatch_is_exact_or_refuses(a, b):
+    differ = JsonDiffer()
+    try:
+        r = differ.unpatch(b, differ.diff(a, b))
+    except ValueError:
+        return
+    assert r == a
 
 
 class JsonDiffTests(unittest.TestCase):
