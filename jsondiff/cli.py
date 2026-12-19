@@ -8,17 +8,13 @@ _LOAD_ERROR = object()
 def load_file(serializer, file_path):
     try:
         with open(file_path) as f:
-            parsed = serializer.deserialize_file(f)
+            return serializer.deserialize_file(f)
     except ValueError:
         print(f"{file_path} is not valid {serializer.file_format}")
         return _LOAD_ERROR
     except FileNotFoundError:
         print(f"{file_path} does not exist")
         return _LOAD_ERROR
-    # PyYAML also returns None for an empty stream. Keep rejecting empty patches.
-    if serializer.file_format == "yaml" and parsed is None:
-        return _LOAD_ERROR
-    return parsed
 
 
 def main():

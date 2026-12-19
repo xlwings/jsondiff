@@ -5,6 +5,7 @@ import os.path
 import sys
 import unittest
 import pytest
+import yaml
 
 import jsondiff
 from jsondiff import cli
@@ -263,26 +264,34 @@ class TestRightOnly(unittest.TestCase):
         )
 
 
+@pytest.mark.parametrize(("fmt", "loads"), [("json", json.loads), ("yaml", yaml.safe_load)])
 @pytest.mark.parametrize(("before", "after"), [("42", "null"), ("null", "42")])
-def test_cli_null_round_trip(tmp_path, monkeypatch, capsys, before, after):
-    source = tmp_path / "source.json"
-    target = tmp_path / "target.json"
-    delta = tmp_path / "delta.json"
+def test_cli_null_round_trip(tmp_path, monkeypatch, capsys, fmt, loads, before, after):
+    source = tmp_path / "source"
+    target = tmp_path / "target"
+    delta = tmp_path / "delta"
     source.write_text(before)
     target.write_text(after)
 
-    monkeypatch.setattr(sys, "argv", ["jdiff", str(source), str(target)])
+    monkeypatch.setattr(sys, "argv", ["jdiff", "-f", fmt, str(source), str(target)])
     assert cli.main() == 0
     delta.write_text(capsys.readouterr().out)
 
-    monkeypatch.setattr(sys, "argv", ["jdiff", "--patch", str(source), str(delta)])
+    monkeypatch.setattr(sys, "argv", ["jdiff", "-p", "-f", fmt, str(source), str(delta)])
     assert cli.main() == 0
-    assert json.loads(capsys.readouterr().out) == json.loads(after)
+    output = capsys.readouterr().out
+    assert output.strip()
+    assert loads(output) == loads(after)
 
 
 @pytest.mark.parametrize(
     ("fmt", "invalid", "message"),
-    [("json", "[", "is not valid json"), ("json", None, "does not exist"), ("yaml", "", "")],
+    [
+        ("json", "[", "is not valid json"),
+        ("json", None, "does not exist"),
+        ("yaml", "", "is not valid yaml"),
+        ("yaml", "# comment only\n", "is not valid yaml"),
+    ],
 )
 def test_cli_invalid_patch(tmp_path, monkeypatch, capsys, fmt, invalid, message):
     source = tmp_path / "source"
@@ -293,7 +302,7 @@ def test_cli_invalid_patch(tmp_path, monkeypatch, capsys, fmt, invalid, message)
 
     monkeypatch.setattr(sys, "argv", ["jdiff", "-p", "-f", fmt, str(source), str(delta)])
     assert cli.main() == 1
-    assert capsys.readouterr().out == (f"{delta} {message}\n" if message else "")
+    assert capsys.readouterr().out == f"{delta} {message}\n"
 
 
 class TestLoaders(unittest.TestCase):
@@ -328,6 +337,12 @@ data:
         loader = jsondiff.YamlLoader()
         actual = loader(json_str)
         self.assertEqual(expected, actual)
+
+    def test_yaml_empty_stream_vs_null(self):
+        loader = jsondiff.YamlLoader()
+        with self.assertRaises(ValueError):
+            loader("  \n")
+        self.assertIsNone(loader("~"))
 
     def test_yaml_file_loader(self):
         yaml_file = os.path.join(TestLoaders.data_dir, "test_01.yaml")

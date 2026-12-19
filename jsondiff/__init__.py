@@ -66,9 +66,18 @@ class YamlLoader:
     def __call__(self, src):
         """Parse and return YAML data
         :param src: str|file-like source
-        :return: dict parsed data
+        :return: parsed data, including None for YAML null
+        :raise ValueError: the stream contains no document
         """
-        return yaml.safe_load(src)
+        # safe_load returns None for both an empty stream and a null document.
+        loader = yaml.SafeLoader(src)
+        try:
+            node = loader.get_single_node()
+            if node is None:
+                raise ValueError("YAML stream contains no document")
+            return loader.construct_document(node)
+        finally:
+            loader.dispose()
 
 class Serializer:
     """Serializer helper loads and stores object data
