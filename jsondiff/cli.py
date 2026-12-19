@@ -2,16 +2,24 @@ import argparse
 import jsondiff
 import sys
 
+_LOAD_ERROR = object()
+
+
 def load_file(serializer, file_path):
-    with open(file_path) as f:
-        parsed = None
-        try:
+    try:
+        with open(file_path) as f:
             parsed = serializer.deserialize_file(f)
-        except ValueError:
-            print(f"{file_path} is not valid {serializer.file_format}")
-        except FileNotFoundError:
-            print(f"{file_path} does not exist")
+    except ValueError:
+        print(f"{file_path} is not valid {serializer.file_format}")
+        return _LOAD_ERROR
+    except FileNotFoundError:
+        print(f"{file_path} does not exist")
+        return _LOAD_ERROR
+    # PyYAML also returns None for an empty stream. Keep rejecting empty patches.
+    if serializer.file_format == "yaml" and parsed is None:
+        return _LOAD_ERROR
     return parsed
+
 
 def main():
     parser = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
@@ -33,7 +41,7 @@ def main():
     parsed_first = load_file(serializer, args.first)
     parsed_second = load_file(serializer, args.second)
 
-    if parsed_first is None or parsed_second is None:
+    if parsed_first is _LOAD_ERROR or parsed_second is _LOAD_ERROR:
         return 1
 
     if args.patch:
