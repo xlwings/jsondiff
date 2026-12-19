@@ -7,6 +7,7 @@ import unittest
 import pytest
 
 import jsondiff
+from jsondiff import cli
 from jsondiff import diff, replace, add, discard, insert, delete, JsonDiffer
 
 from .utils import generate_random_json, perturbate_json
@@ -260,6 +261,40 @@ class TestRightOnly(unittest.TestCase):
             diff(c, d, syntax="rightonly", marshal=True),
             [4, 5, 6],
         )
+
+
+@pytest.mark.parametrize(("before", "after"), [("42", "null"), ("null", "42")])
+def test_cli_null_round_trip(tmp_path, monkeypatch, capsys, before, after):
+    source = tmp_path / "source.json"
+    target = tmp_path / "target.json"
+    delta = tmp_path / "delta.json"
+    source.write_text(before)
+    target.write_text(after)
+
+    monkeypatch.setattr(sys, "argv", ["jdiff", str(source), str(target)])
+    assert cli.main() == 0
+    delta.write_text(capsys.readouterr().out)
+
+    monkeypatch.setattr(sys, "argv", ["jdiff", "--patch", str(source), str(delta)])
+    assert cli.main() == 0
+    assert json.loads(capsys.readouterr().out) == json.loads(after)
+
+
+@pytest.mark.parametrize(
+    ("fmt", "invalid", "message"),
+    [("json", "[", "is not valid json"), ("json", None, "does not exist"), ("yaml", "", "")],
+)
+def test_cli_invalid_patch(tmp_path, monkeypatch, capsys, fmt, invalid, message):
+    source = tmp_path / "source"
+    delta = tmp_path / "delta"
+    source.write_text("42")
+    if invalid is not None:
+        delta.write_text(invalid)
+
+    monkeypatch.setattr(sys, "argv", ["jdiff", "-p", "-f", fmt, str(source), str(delta)])
+    assert cli.main() == 1
+    assert capsys.readouterr().out == (f"{delta} {message}\n" if message else "")
+
 
 class TestLoaders(unittest.TestCase):
 
