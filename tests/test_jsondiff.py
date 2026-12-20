@@ -5,8 +5,10 @@ import os.path
 import sys
 import unittest
 import pytest
+import yaml
 
 import jsondiff
+from jsondiff import cli
 from jsondiff import diff, replace, add, discard, insert, delete, JsonDiffer
 
 from .utils import generate_random_json, perturbate_json
@@ -261,6 +263,48 @@ class TestRightOnly(unittest.TestCase):
             [4, 5, 6],
         )
 
+
+@pytest.mark.parametrize(("fmt", "loads"), [("json", json.loads), ("yaml", yaml.safe_load)])
+@pytest.mark.parametrize(("before", "after"), [("42", "null"), ("null", "42")])
+def test_cli_null_round_trip(tmp_path, monkeypatch, capsys, fmt, loads, before, after):
+    source = tmp_path / "source"
+    target = tmp_path / "target"
+    delta = tmp_path / "delta"
+    source.write_text(before)
+    target.write_text(after)
+
+    monkeypatch.setattr(sys, "argv", ["jdiff", "-f", fmt, str(source), str(target)])
+    assert cli.main() == 0
+    delta.write_text(capsys.readouterr().out)
+
+    monkeypatch.setattr(sys, "argv", ["jdiff", "-p", "-f", fmt, str(source), str(delta)])
+    assert cli.main() == 0
+    output = capsys.readouterr().out
+    assert output.strip()
+    assert loads(output) == loads(after)
+
+
+@pytest.mark.parametrize(
+    ("fmt", "invalid", "message"),
+    [
+        ("json", "[", "is not valid json"),
+        ("json", None, "does not exist"),
+        ("yaml", "", "is not valid yaml"),
+        ("yaml", "# comment only\n", "is not valid yaml"),
+    ],
+)
+def test_cli_invalid_patch(tmp_path, monkeypatch, capsys, fmt, invalid, message):
+    source = tmp_path / "source"
+    delta = tmp_path / "delta"
+    source.write_text("42")
+    if invalid is not None:
+        delta.write_text(invalid)
+
+    monkeypatch.setattr(sys, "argv", ["jdiff", "-p", "-f", fmt, str(source), str(delta)])
+    assert cli.main() == 1
+    assert capsys.readouterr().out == f"{delta} {message}\n"
+
+
 class TestLoaders(unittest.TestCase):
 
     here = os.path.dirname(__file__)
@@ -293,6 +337,12 @@ data:
         loader = jsondiff.YamlLoader()
         actual = loader(json_str)
         self.assertEqual(expected, actual)
+
+    def test_yaml_empty_stream_vs_null(self):
+        loader = jsondiff.YamlLoader()
+        with self.assertRaises(ValueError):
+            loader("  \n")
+        self.assertIsNone(loader("~"))
 
     def test_yaml_file_loader(self):
         yaml_file = os.path.join(TestLoaders.data_dir, "test_01.yaml")
