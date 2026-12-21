@@ -13,7 +13,7 @@ from jsondiff import diff, replace, add, discard, insert, delete, JsonDiffer
 
 from .utils import generate_random_json, perturbate_json
 
-from hypothesis import given, settings, strategies
+from hypothesis import example, given, settings, strategies
 
 
 logging.basicConfig(
@@ -61,6 +61,30 @@ def test_patch_round_trip_keeps_booleans_and_numbers_apart(syntax, number, boole
         patched = differ.patch(a, differ.diff(a, b))
         # True == 1 and [0] == [False] in Python, so compare the JSON text
         assert json.dumps(patched) == json.dumps(b)
+
+
+# Small JSON values, including empty containers. Independent a/b pairs and tiny alphabets give lone
+# key additions and near-identical structures, which generate_random_json/perturbate_json never make.
+json_leaves = (strategies.none() | strategies.booleans() | strategies.integers(-3, 3)
+               | strategies.text("abc", max_size=2))
+json_values = strategies.recursive(
+    json_leaves,
+    lambda kids: strategies.lists(kids, max_size=3)
+    | strategies.dictionaries(strategies.text("abc", max_size=2), kids, max_size=3),
+    max_leaves=8)
+
+
+@given(json_values, json_values)
+@example({}, {"": {}})  # an added key holding {} must not read as "no change"
+@example({"k": 1}, {"k": 1, "x": {"y": {}}})
+@settings(max_examples=1000)
+def test_compact_unpatch_is_exact_or_refuses(a, b):
+    differ = JsonDiffer()
+    try:
+        r = differ.unpatch(b, differ.diff(a, b))
+    except ValueError:
+        return
+    assert r == a
 
 
 class JsonDiffTests(unittest.TestCase):
@@ -185,6 +209,46 @@ class JsonDiffTests(unittest.TestCase):
         self.assertEqual(a, differ.unpatch(b, d))
         dm = differ.marshal(d)
         self.assertEqual(d, differ.unmarshal(dm))
+
+    def test_compact_unpatch_says_what_the_diff_lost(self):
+        """The compact syntax keeps neither a removed key's value nor a replaced one, so unpatch must say
+        so instead of failing on a method that was never there."""
+        differ = JsonDiffer()
+        a, b = {"x": 1, "y": 2}, {"x": 1}
+        d = differ.diff(a, b)
+        self.assertEqual(b, differ.patch(a, d))
+        with self.assertRaises(ValueError) as caught:
+            differ.unpatch(b, d)
+        self.assertIn("symmetric", str(caught.exception))
+
+        a, b = {"x": 1}, {"x": 2}
+        d = differ.diff(a, b)
+        with self.assertRaises(ValueError):
+            differ.unpatch(b, d)
+
+        a, b = [1, 2, 3], [1, 3]
+        d = differ.diff(a, b)
+        with self.assertRaises(ValueError):
+            differ.unpatch(b, d)
+
+    def test_compact_unpatch_a_diff_that_lost_nothing(self):
+        differ = JsonDiffer()
+        for a, b in (({"x": {"y": 1}}, {"x": {"y": 1}}), ([1, 2], [1, 2]), ({"x": 1}, {"x": 1})):
+            self.assertEqual(a, differ.unpatch(b, differ.diff(a, b)))
+
+    def test_compact_unpatch_removes_inserted_items(self):
+        differ = JsonDiffer()
+        a, b = [1, 2], [1, 9, 8, 2]
+        d = differ.diff(a, b)
+        self.assertEqual(b, differ.patch(a, d))
+        self.assertEqual(a, differ.unpatch(b, d))
+
+    def test_compact_unpatch_puts_set_members_back(self):
+        differ = JsonDiffer()
+        a, b = {1, 2}, {1, 3, 4}
+        d = differ.diff(a, b)
+        self.assertEqual(b, differ.patch(a, d))
+        self.assertEqual(a, differ.unpatch(b, d))
 
     def test_long_arrays(self):
         size = 100
