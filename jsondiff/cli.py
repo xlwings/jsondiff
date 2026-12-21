@@ -7,7 +7,7 @@ _LOAD_ERROR = object()
 
 def load_file(serializer, file_path):
     try:
-        with open(file_path) as f:
+        with open(file_path, "rb") as f:
             return serializer.deserialize_file(f)
     except ValueError:
         print(f"{file_path} is not valid {serializer.file_format}")
