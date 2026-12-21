@@ -284,6 +284,19 @@ def test_cli_null_round_trip(tmp_path, monkeypatch, capsys, fmt, loads, before, 
     assert loads(output) == loads(after)
 
 
+@pytest.mark.parametrize(("fmt", "loads"), [("json", json.loads), ("yaml", yaml.safe_load)])
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16"])
+def test_cli_unicode_input(tmp_path, monkeypatch, capsys, fmt, loads, encoding):
+    source = tmp_path / "source"
+    target = tmp_path / "target"
+    source.write_bytes('{"city": "Paris"}'.encode(encoding))
+    target.write_bytes('{"city": "東京"}'.encode(encoding))
+
+    monkeypatch.setattr(sys, "argv", ["jdiff", "-f", fmt, str(source), str(target)])
+    assert cli.main() == 0
+    assert loads(capsys.readouterr().out) == {"city": "東京"}
+
+
 @pytest.mark.parametrize(
     ("fmt", "invalid", "message"),
     [

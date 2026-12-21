@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+`jdiff` now lets the JSON and YAML loaders decode input files instead of using
+the system's default text encoding. This also applies to `--patch`. Files in
+a local encoding such as Windows-1252 may fail to load or be read differently.
+Convert those files to UTF-8 before running `jdiff`.
+
 ## 2.2.1 (Aug, 28th 2024)
 
 Protect Symbol.__eq__ by instance check
