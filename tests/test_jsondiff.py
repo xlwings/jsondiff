@@ -430,3 +430,19 @@ hello: world
 
         # The diff should only contain changes that are not in the exclude_paths
         self.assertEqual({'b': {'b2': 23}}, d)
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ({"stamp": "old"}, {"stamp": "new"}),
+    ({"stamp": "old"}, {}),
+    ({}, {"stamp": "new"}),
+])
+def test_compact_excluded_key_with_no_other_shared_keys(before, after):
+    differ = JsonDiffer()
+    a = {"data": {**before, "x": 1}}
+    b = {"data": {**after, "y": 2}}
+
+    delta = differ.diff(a, b, exclude_paths=["data.stamp"])
+
+    assert delta == {"data": {"y": 2, delete: ["x"]}}
+    assert differ.patch(a, delta) == {"data": {**before, "y": 2}}
