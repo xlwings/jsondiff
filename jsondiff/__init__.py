@@ -315,7 +315,7 @@ class CompactJsonDiffSyntax:
             if isinstance(a, dict):
                 a = dict(a)
                 for k, v in d.items():
-                    if k is delete:
+                    if k == delete:
                         for kdel in v:
                             del a[kdel]
                     else:
@@ -335,7 +335,7 @@ class CompactJsonDiffSyntax:
                     for pos, value in d[insert]:
                         a.insert(pos, value)
                 for k, v in d.items():
-                    if k is not delete and k is not insert:
+                    if k not in (delete, insert):
                         k = int(k)
                         a[k] = self.patch(a[k], v)
                 if original_type is not list:
@@ -589,10 +589,10 @@ class SymmetricJsonDiffSyntax:
             if isinstance(a, dict):
                 a = dict(a)
                 for k, v in d.items():
-                    if k is delete:
+                    if k == delete:
                         for kdel, _ in v.items():
                             del a[kdel]
-                    elif k is insert:
+                    elif k == insert:
                         for kk, vv in v.items():
                             a[kk] = vv
                     else:
@@ -608,7 +608,7 @@ class SymmetricJsonDiffSyntax:
                     for pos, value in d[insert]:
                         a.insert(pos, value)
                 for k, v in d.items():
-                    if k is not delete and k is not insert:
+                    if k not in (delete, insert):
                         k = int(k)
                         a[k] = self.patch(a[k], v)
                 if original_type is not list:
@@ -642,10 +642,10 @@ class SymmetricJsonDiffSyntax:
             if isinstance(b, dict):
                 b = dict(b)
                 for k, v in d.items():
-                    if k is delete:
+                    if k == delete:
                         for kk, vv in v.items():
                             b[kk] = vv
-                    elif k is insert:
+                    elif k == insert:
                         for kk, vv in v.items():
                             del b[kk]
                     else:
@@ -655,7 +655,7 @@ class SymmetricJsonDiffSyntax:
                 original_type = type(b)
                 b = list(b)
                 for k, v in d.items():
-                    if k is not delete and k is not insert:
+                    if k not in (delete, insert):
                         k = int(k)
                         b[k] = self.unpatch(b[k], v)
                 if insert in d:
