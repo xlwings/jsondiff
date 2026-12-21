@@ -1,3 +1,4 @@
+from copy import deepcopy
 import io
 import json
 import logging
@@ -61,6 +62,20 @@ def test_patch_round_trip_keeps_booleans_and_numbers_apart(syntax, number, boole
         patched = differ.patch(a, differ.diff(a, b))
         # True == 1 and [0] == [False] in Python, so compare the JSON text
         assert json.dumps(patched) == json.dumps(b)
+
+
+@pytest.mark.parametrize("syntax", ["compact", "rightonly", "symmetric"])
+@pytest.mark.parametrize(("a", "b"), [
+    ({"delete": 1, "old": 2}, {"delete": 3, "new": 4}),
+    ([1, 2, 3], [1, 4, 3]),
+])
+def test_patch_copied_diff(syntax, a, b):
+    differ = JsonDiffer(syntax=syntax)
+    delta = deepcopy(differ.diff(a, b))
+
+    assert differ.patch(a, delta) == b
+    if syntax == "symmetric":
+        assert differ.unpatch(b, delta) == a
 
 
 class JsonDiffTests(unittest.TestCase):
