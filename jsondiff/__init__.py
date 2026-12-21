@@ -275,7 +275,8 @@ class CompactJsonDiffSyntax:
         :param removed: Keys removed from the original dictionary.
         :return: A dictionary representing the changes in a compact form.
         """
-        if s == 0.0:
+        # A whole replacement would also overwrite keys skipped by exclude_paths.
+        if s == 0.0 and len(removed) == len(a) and len(added) == len(b):
             return {replace: b} if isinstance(b, dict) else b
         elif s == 1.0 and not (added or changed or removed):
             return {}
