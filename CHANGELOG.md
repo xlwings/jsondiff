@@ -7,6 +7,13 @@ the system's default text encoding. This also applies to `--patch`. Files in
 a local encoding such as Windows-1252 may fail to load or be read differently.
 Convert those files to UTF-8 before running `jdiff`.
 
+YAML output from `jdiff -f yaml` and `YamlDumper` now writes the `(index, value)`
+pairs of list changes, and any other tuples, as plain YAML lists instead of
+`!!python/tuple` objects, so `jdiff -p -f yaml` can apply a YAML diff of a changed
+list. Code that reads this output with `yaml.unsafe_load` now gets lists instead
+of tuples. YAML diffs saved by older versions keep their tags and are read the
+same way as before.
+
 ## 2.2.1 (Aug, 28th 2024)
 
 Protect Symbol.__eq__ by instance check
