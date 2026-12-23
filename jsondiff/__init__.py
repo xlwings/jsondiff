@@ -28,11 +28,18 @@ class JsonDumper:
 default_dumper = JsonDumper()
 
 
+class _PlainTupleDumper(yaml.Dumper):
+    """Write tuples as plain sequences, since YamlLoader rejects the !!python/tuple tag"""
+
+
+_PlainTupleDumper.add_representer(tuple, _PlainTupleDumper.represent_list)
+
+
 class YamlDumper:
     """Write object as YAML string"""
 
     def __init__(self, **kwargs):
-        self.kwargs = kwargs
+        self.kwargs = {"Dumper": _PlainTupleDumper, **kwargs}
 
     def __call__(self,  obj, dest=None):
         """Format obj as a YAML string and optionally write to dest

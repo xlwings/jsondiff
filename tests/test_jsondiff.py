@@ -312,6 +312,24 @@ def test_cli_unicode_input(tmp_path, monkeypatch, capsys, fmt, loads, encoding):
     assert loads(capsys.readouterr().out) == {"city": "東京"}
 
 
+@pytest.mark.parametrize("syntax", ["compact", "symmetric"])
+@pytest.mark.parametrize(("fmt", "loads"), [("json", json.loads), ("yaml", yaml.safe_load)])
+def test_cli_list_round_trip(tmp_path, monkeypatch, capsys, fmt, loads, syntax):
+    source = tmp_path / "source"
+    target = tmp_path / "target"
+    delta = tmp_path / "delta"
+    source.write_text('{"a": [1, 2, 3]}')
+    target.write_text('{"a": [1, 3, 4]}')
+
+    monkeypatch.setattr(sys, "argv", ["jdiff", "-f", fmt, "-s", syntax, str(source), str(target)])
+    assert cli.main() == 0
+    delta.write_text(capsys.readouterr().out)
+
+    monkeypatch.setattr(sys, "argv", ["jdiff", "-p", "-f", fmt, "-s", syntax, str(source), str(delta)])
+    assert cli.main() == 0
+    assert loads(capsys.readouterr().out) == {"a": [1, 3, 4]}
+
+
 @pytest.mark.parametrize(
     ("fmt", "invalid", "message"),
     [
@@ -445,6 +463,10 @@ hello: world
         buffer = io.StringIO()
         dumper(data, buffer)
         self.assertEqual(expected, buffer.getvalue())
+
+    def test_yaml_dump_tuple(self):
+        dumper = jsondiff.YamlDumper()
+        self.assertEqual("- - 1\n  - a\n", dumper([(1, "a")]))
 
     def test_exclude_paths(self):
         differ = JsonDiffer()
