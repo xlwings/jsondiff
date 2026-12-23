@@ -496,3 +496,10 @@ def test_compact_excluded_key_with_no_other_shared_keys(before, after):
 
     assert delta == {"data": {"y": 2, delete: ["x"]}}
     assert differ.patch(a, delta) == {"data": {**before, "y": 2}}
+
+
+def test_module_level_diff_exclude_paths():
+    # The README documents exclude_paths on the module-level diff() helper.
+    a = {'a': 1, 'b': {'b1': 20, 'b2': 21}, 'c': 3}
+    b = {'a': 1, 'b': {'b1': 22, 'b2': 23}, 'c': 30}
+    assert diff(a, b, exclude_paths=['b.b1', 'c']) == {'b': {'b2': 23}}

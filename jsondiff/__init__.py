@@ -1098,7 +1098,7 @@ class JsonDiffer:
             return self._escape(d)
 
 
-def diff(a, b, fp=None, cls=JsonDiffer, **kwargs):
+def diff(a, b, fp=None, cls=JsonDiffer, exclude_paths=None, **kwargs):
     """
     Computes the difference between two JSON structures using a specified JsonDiffer class.
 
@@ -1106,10 +1106,11 @@ def diff(a, b, fp=None, cls=JsonDiffer, **kwargs):
     :param b: The modified JSON structure.
     :param fp: Optional file pointer to dump the diff to.
     :param cls: The JsonDiffer class or subclass to use for computing the diff.
+    :param exclude_paths: Optional list of string paths to exclude from the diff.
     :param kwargs: Additional keyword arguments to pass to the JsonDiffer constructor.
     :return: The computed diff.
     """
-    return cls(**kwargs).diff(a, b, fp)
+    return cls(**kwargs).diff(a, b, fp, exclude_paths=exclude_paths)
 
 
 def patch(a, d, fp=None, cls=JsonDiffer, **kwargs):
