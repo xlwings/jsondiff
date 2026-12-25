@@ -351,6 +351,17 @@ def test_cli_invalid_patch(tmp_path, monkeypatch, capsys, fmt, invalid, message)
     assert capsys.readouterr().out == f"{delta} {message}\n"
 
 
+def test_cli_unreadable_input(tmp_path, monkeypatch, capsys):
+    source = tmp_path / "source.json"
+    source.write_text("{}")
+    monkeypatch.setattr(sys, "argv", ["jdiff", str(source), str(tmp_path)])
+
+    assert cli.main() == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert f"Cannot read {tmp_path}:" in captured.err
+
+
 class TestLoaders(unittest.TestCase):
 
     here = os.path.dirname(__file__)
