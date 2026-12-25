@@ -15,6 +15,9 @@ def load_file(serializer, file_path):
     except FileNotFoundError:
         print(f"{file_path} does not exist")
         return _LOAD_ERROR
+    except OSError as exc:
+        print(f"Cannot read {file_path}: {exc.strerror or exc}", file=sys.stderr)
+        return _LOAD_ERROR
 
 
 def main():
