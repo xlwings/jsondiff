@@ -763,6 +763,9 @@ builtin_syntaxes = {
 }
 
 
+_MATCH, _INSERT, _DELETE = range(3)
+
+
 class JsonDiffer:
     """
     A class for computing differences between two JSON structures and applying patches based on these differences.
@@ -814,53 +817,58 @@ class JsonDiffer:
             for symbol in _all_symbols_
         }
 
-    def _list_diff_0(self, C, X, Y):
-        """
-        Helper method for computing list differences using dynamic programming.
-        """
+    def _list_diff_0(self, steps, X, Y):
+        """Trace the alignment backwards, rebuilding diffs only for matched pairs."""
         i, j = len(X), len(Y)
         r = []
-        while True:
-            if i > 0 and j > 0:
-                d, s = self._obj_diff(X[i-1], Y[j-1])
-                if s > 0 and C[i][j] == C[i-1][j-1] + s:
-                    r.append((0, d, j-1, s))
-                    i, j = i - 1, j - 1
-                    continue
-            if j > 0 and (i == 0 or C[i][j-1] >= C[i-1][j]):
+        while i or j:
+            if not i or (j and steps[i-1][j-1] == _INSERT):
                 r.append((1, Y[j-1], j-1, 0.0))
-                j = j - 1
-                continue
-            if i > 0 and (j == 0 or C[i][j-1] < C[i-1][j]):
+                j -= 1
+            elif not j or steps[i-1][j-1] == _DELETE:
                 r.append((-1, X[i-1], i-1, 0.0))
-                i = i - 1
-                continue
-            return reversed(r)
+                i -= 1
+            else:
+                d, s = self._obj_diff(X[i-1], Y[j-1])
+                r.append((0, d, j-1, s))
+                i -= 1
+                j -= 1
+        return reversed(r)
 
     def _list_diff(self, X, Y):
         """
         Computes the difference between two lists.
         """
-        # LCS
-        m = len(X)
+        # Only the previous score row is needed to calculate the next one.
+        # Keep one byte per pair for backtracking instead of the score matrix.
         n = len(Y)
-        # An (m+1) times (n+1) matrix
-        C = [[0 for j in range(n+1)] for i in range(m+1)]
-        for i in range(1, m+1):
-            for j in range(1, n+1):
-                _, s = self._obj_diff(X[i-1], Y[j-1])
-                # Following lines are part of the original LCS algorithm
-                # left in the code in case modification turns out to be problematic
-                #if X[i-1] == Y[j-1]:
-                #    C[i][j] = C[i-1][j-1] + 1
-                #else:
-                C[i][j] = max(C[i][j-1], C[i-1][j], C[i-1][j-1] + s)
+        steps = []
+        previous = [0.0] * (n + 1)
+        for x in X:
+            row = bytearray(n)
+            current = [0.0]
+            for j, y in enumerate(Y):
+                _, s = self._obj_diff(x, y)
+                diagonal = previous[j] + s
+                left, above = current[j], previous[j+1]
+                # Prefer a positive match on ties, then insertion, then deletion.
+                if s > 0 and diagonal >= left and diagonal >= above:
+                    row[j] = _MATCH
+                    current.append(diagonal)
+                elif left >= above:
+                    row[j] = _INSERT
+                    current.append(left)
+                else:
+                    row[j] = _DELETE
+                    current.append(above)
+            steps.append(row)
+            previous = current
         inserted = []
         deleted = []
         changed = {}
         tot_s = 0.0
 
-        for sign, value, pos, s in self._list_diff_0(C, X, Y):
+        for sign, value, pos, s in self._list_diff_0(steps, X, Y):
             if sign == 1:
                 inserted.append((pos, value))
             elif sign == -1:

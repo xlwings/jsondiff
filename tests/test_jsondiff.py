@@ -38,6 +38,22 @@ def generate_scenario_no_sets(rng):
     return a, b
 
 
+def test_list_alignment_reuses_insert_and_delete_decisions():
+    class CountingDiffer(JsonDiffer):
+        comparisons = 0
+
+        def _obj_diff(self, a, b, *args, **kwargs):
+            if isinstance(a, int):
+                self.comparisons += 1
+            return super()._obj_diff(a, b, *args, **kwargs)
+
+    differ = CountingDiffer()
+    # Both alignments score equally. Backtracking prefers insertion on a tie.
+    assert differ.diff([1, 2], [2, 1]) == {insert: [(1, 1)], delete: [0]}
+    # Four pairs scored, then only the matched pair needs its diff rebuilt.
+    assert differ.comparisons <= 5
+
+
 @pytest.mark.parametrize("syntax", ["compact", "explicit", "symmetric", "rightonly"])
 @pytest.mark.parametrize(("number", "boolean"), [(0, False), (1, True)])
 def test_diff_distinguishes_booleans_from_numbers(syntax, number, boolean):
