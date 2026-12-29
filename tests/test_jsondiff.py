@@ -53,6 +53,42 @@ def test_diff_distinguishes_booleans_from_numbers(syntax, number, boolean):
     assert differ.diff([number], [boolean]) != {}
 
 
+def test_identical_dom_lists_do_not_compare_leaves_exponentially():
+    """Identical childNodes lists take the linear shortcut, not the LCS matrix."""
+
+    class _Leaf:
+        def __init__(self, counter):
+            self.counter = counter
+
+        def __ne__(self, other):
+            self.counter[0] += 1
+            return not isinstance(other, _Leaf)
+
+    def build(depth, width, counter):
+        if depth == 0:
+            return {
+                "nodeName": "#text",
+                "nodeValue": _Leaf(counter),
+                "childNodes": [],
+                "attributes": {},
+            }
+        return {
+            "nodeName": "DIV",
+            "childNodes": [build(depth - 1, width, counter) for _ in range(width)],
+            "attributes": {},
+        }
+
+    # On master each list level multiplies comparisons by width * (width + 1).
+    depth, width = 8, 2
+    counter = [0]
+    before = build(depth, width, counter)
+    after = build(depth, width, counter)
+    assert diff(before, after) == {}
+    assert counter[0] <= width ** depth
+
+    assert diff([True], [1]) != {}
+
+
 @pytest.mark.parametrize("syntax", ["compact", "symmetric", "rightonly"])  # explicit has no patch
 @pytest.mark.parametrize(("number", "boolean"), [(0, False), (1, True)])
 @pytest.mark.parametrize("shape", [lambda v: v, lambda v: {"value": v}, lambda v: [v]], ids=["value", "object", "list"])

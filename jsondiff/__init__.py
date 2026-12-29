@@ -763,6 +763,39 @@ builtin_syntaxes = {
 }
 
 
+def _unchanged(a, b):
+    """Return True when jsondiff treats *a* and *b* as identical (similarity 1.0).
+
+    Booleans stay distinct from numbers, unlike ``==`` (``True`` is not ``1``).
+    """
+    if a is b:
+        return True
+    if isinstance(a, dict) and isinstance(b, dict):
+        return len(a) == len(b) and all(
+            key in b and _unchanged(value, b[key]) for key, value in a.items()
+        )
+    if (isinstance(a, list) and isinstance(b, list)) or (
+        isinstance(a, tuple) and isinstance(b, tuple)
+    ):
+        return len(a) == len(b) and all(
+            _unchanged(left, right) for left, right in zip(a, b)
+        )
+    if isinstance(a, set) and isinstance(b, set):
+        return a == b
+    return not (isinstance(a, bool) != isinstance(b, bool) or a != b)
+
+
+def _uses_stock_diff(differ):
+    """True when *differ* still uses JsonDiffer's own comparison methods."""
+    cls = type(differ)
+    return all(
+        getattr(cls, name) is getattr(JsonDiffer, name)
+        for name in (
+            '_obj_diff', '_dict_diff', '_list_diff', '_list_diff_0', '_set_diff',
+        )
+    )
+
+
 class JsonDiffer:
     """
     A class for computing differences between two JSON structures and applying patches based on these differences.
@@ -841,6 +874,12 @@ class JsonDiffer:
         """
         Computes the difference between two lists.
         """
+        # Equal lists align one-to-one, and the stock backtracking prefers that
+        # diagonal on ties. Skip the quadratic matrix only when no comparison
+        # method is overridden. Do not trim a shared prefix or suffix: repeated
+        # elements would then align differently.
+        if len(X) == len(Y) and _uses_stock_diff(self) and _unchanged(X, Y):
+            return self.options.syntax.emit_list_diff(X, Y, 1.0, [], {}, []), 1.0
         # LCS
         m = len(X)
         n = len(Y)
