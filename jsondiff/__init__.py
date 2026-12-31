@@ -870,36 +870,83 @@ class JsonDiffer:
                 continue
             return reversed(r)
 
+    def _list_diff_banded(self, X, Y, m, n):
+        # Paths outside [min(0, n-m)-w, max(0, n-m)+w] score <= L - (w + 1) < lb <= OPT,
+        # so out-of-band cells cannot lie on an optimal path or alter backtracking.
+        obj_diff, L, lb = self._obj_diff, min(m, n), 0.0
+        for ox, oy in ((0, 0),) if m == n else ((0, 0), (m - L, n - L)):
+            s_diag = 0.0
+            for k in range(L):
+                s_diag += 1.0 if _unchanged(X[ox + k], Y[oy + k]) else obj_diff(X[ox + k], Y[oy + k])[1]
+            lb = max(lb, s_diag)
+        w = max(0, int(L - lb + 1e-9))
+        lo_d, hi_d = min(0, n - m) - w, max(0, n - m) + w
+        j_los = [max(0, i + lo_d) for i in range(m + 1)]
+        j_his = [min(n, i + hi_d) for i in range(m + 1)]
+        C = [[0] * (j_his[i] - j_los[i] + 1) for i in range(m + 1)]
+        for i in range(1, m + 1):
+            row, prev, xi = C[i], C[i - 1], X[i - 1]
+            j_lo, p_lo, p_hi = j_los[i], j_los[i - 1], j_his[i - 1]
+            for j in range(max(1, j_lo), j_his[i] + 1):
+                best = prev[j - 1 - p_lo] + obj_diff(xi, Y[j - 1])[1]
+                if j > j_lo and row[j - 1 - j_lo] > best:
+                    best = row[j - 1 - j_lo]
+                if j <= p_hi and prev[j - p_lo] > best:
+                    best = prev[j - p_lo]
+                row[j - j_lo] = best
+        i, j, r = m, n, []
+        while i > 0 or j > 0:
+            if i > 0 and j > 0:
+                d, s = obj_diff(X[i - 1], Y[j - 1])
+                if s > 0 and C[i][j - j_los[i]] == C[i - 1][j - 1 - j_los[i - 1]] + s:
+                    r.append((0, d, j - 1, s))
+                    i, j = i - 1, j - 1
+                    continue
+            left = C[i][j - 1 - j_los[i]] if j > 0 and j - 1 >= j_los[i] else -1.0
+            up = C[i - 1][j - j_los[i - 1]] if i > 0 and j <= j_his[i - 1] else -1.0
+            if j > 0 and (i == 0 or left >= up):
+                r.append((1, Y[j - 1], j - 1, 0.0))
+                j -= 1
+            else:
+                r.append((-1, X[i - 1], i - 1, 0.0))
+                i -= 1
+        return reversed(r)
+
     def _list_diff(self, X, Y):
         """
         Computes the difference between two lists.
         """
-        # Equal lists align one-to-one, and the stock backtracking prefers that
-        # diagonal on ties. Skip the quadratic matrix only when no comparison
-        # method is overridden. Do not trim a shared prefix or suffix: repeated
-        # elements would then align differently.
-        if len(X) == len(Y) and _uses_stock_diff(self) and _unchanged(X, Y):
+        m, n = len(X), len(Y)
+        stock = _uses_stock_diff(self)
+        if stock and m == n and _unchanged(X, Y):
             return self.options.syntax.emit_list_diff(X, Y, 1.0, [], {}, []), 1.0
-        # LCS
-        m = len(X)
-        n = len(Y)
-        # An (m+1) times (n+1) matrix
-        C = [[0 for j in range(n+1)] for i in range(m+1)]
-        for i in range(1, m+1):
-            for j in range(1, n+1):
-                _, s = self._obj_diff(X[i-1], Y[j-1])
-                # Following lines are part of the original LCS algorithm
-                # left in the code in case modification turns out to be problematic
-                #if X[i-1] == Y[j-1]:
-                #    C[i][j] = C[i-1][j-1] + 1
-                #else:
-                C[i][j] = max(C[i][j-1], C[i-1][j], C[i-1][j-1] + s)
+        q = 0
+        if stock:
+            # Suffix trimming is exact (diagonal checked first); prefix trimming
+            # is omitted because repeated elements would align differently.
+            while q < m and q < n and _unchanged(X[m - 1 - q], Y[n - 1 - q]):
+                q += 1
+            ops = self._list_diff_banded(X, Y, m - q, n - q)
+        else:
+            # LCS
+            # An (m+1) times (n+1) matrix
+            C = [[0 for j in range(n+1)] for i in range(m+1)]
+            for i in range(1, m+1):
+                for j in range(1, n+1):
+                    _, s = self._obj_diff(X[i-1], Y[j-1])
+                    # Following lines are part of the original LCS algorithm
+                    # left in the code in case modification turns out to be problematic
+                    #if X[i-1] == Y[j-1]:
+                    #    C[i][j] = C[i-1][j-1] + 1
+                    #else:
+                    C[i][j] = max(C[i][j-1], C[i-1][j], C[i-1][j-1] + s)
+            ops = self._list_diff_0(C, X, Y)
         inserted = []
         deleted = []
         changed = {}
         tot_s = 0.0
 
-        for sign, value, pos, s in self._list_diff_0(C, X, Y):
+        for sign, value, pos, s in ops:
             if sign == 1:
                 inserted.append((pos, value))
             elif sign == -1:
@@ -907,6 +954,8 @@ class JsonDiffer:
             elif sign == 0 and s < 1:
                 changed[pos] = value
             tot_s += s
+        for _ in range(q):
+            tot_s += 1.0
         tot_n = len(X) + len(inserted)
         if tot_n == 0:
             s = 1.0

@@ -125,6 +125,29 @@ def test_list_diff_shortcut_skipped_when_obj_diff_overridden():
     assert differ.similarity([{"a": 1}, {"a": 2}], [{"a": 1.0}, {"a": 2}]) == 0.75
 
 
+def test_differing_lists_use_banded_alignment_and_preserve_repeated_order():
+    class _Item:
+        def __init__(self, value, counter):
+            self.value = value
+            self.counter = counter
+
+        def __ne__(self, other):
+            self.counter[0] += 1
+            return not isinstance(other, _Item) or self.value != other.value
+
+    counter = [0]
+    n = 40
+    a = [_Item(i, counter) for i in range(n)]
+    b = [_Item(i, counter) for i in range(n)]
+    b[n // 2] = _Item(-1, counter)
+
+    assert diff(a, b) == {delete: [n // 2], insert: [(n // 2, b[n // 2])]}
+    assert counter[0] < n * 6  # Full LCS compares n * n = 1600 pairs
+
+    assert diff(["x", "x", "y"], ["x", "y"]) == {delete: [0]}
+    assert diff(["x", "y"], ["x", "x", "y"]) == {insert: [(0, "x")]}
+
+
 @pytest.mark.parametrize("syntax", ["compact", "symmetric", "rightonly"])  # explicit has no patch
 @pytest.mark.parametrize(("number", "boolean"), [(0, False), (1, True)])
 @pytest.mark.parametrize("shape", [lambda v: v, lambda v: {"value": v}, lambda v: [v]], ids=["value", "object", "list"])
