@@ -866,6 +866,9 @@ class JsonDiffer:
             elif sign == -1:
                 deleted.insert(0, (pos, value))
             elif sign == 0 and s < 1:
+                # JSON converts keys to strings only after escaping and sorting.
+                if self.options.dump and isinstance(self.options.dumper, JsonDumper):
+                    pos = str(pos)
                 changed[pos] = value
             tot_s += s
         tot_n = len(X) + len(inserted)

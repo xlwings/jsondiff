@@ -78,6 +78,28 @@ def test_patch_copied_diff(syntax, a, b):
         assert differ.unpatch(b, delta) == a
 
 
+@pytest.mark.parametrize("syntax", ["compact", "explicit", "symmetric"])
+def test_dump_list_diff_with_sorted_keys(syntax):
+    a = [{"id": 1, "item": "old"}]
+    b = [{"id": 1, "item": "new"}, {"id": 2}]
+    differ = JsonDiffer(syntax=syntax, dump=True, dumper=jsondiff.JsonDumper(sort_keys=True))
+
+    assert list(json.loads(differ.diff(a, b))) == ["$insert", "0"]
+    assert 0 in diff(a, b, syntax=syntax, marshal=True)
+
+
+@pytest.mark.parametrize("syntax", ["compact", "symmetric"])
+def test_dump_list_index_matching_escape_prefix(syntax):
+    a = json.dumps({"items": [{"v": 1}]})
+    b = json.dumps({"items": [{"v": 2}]})
+    differ = JsonDiffer(syntax=syntax, load=True, dump=True, escape_str="0")
+
+    delta = differ.diff(a, b)
+    assert json.loads(differ.patch(a, delta)) == json.loads(b)
+    if syntax == "symmetric":
+        assert json.loads(differ.unpatch(b, delta)) == json.loads(a)
+
+
 class JsonDiffTests(unittest.TestCase):
 
     def test_a(self):
