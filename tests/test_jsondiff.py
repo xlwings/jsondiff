@@ -89,6 +89,42 @@ def test_identical_dom_lists_do_not_compare_leaves_exponentially():
     assert diff([True], [1]) != {}
 
 
+@pytest.mark.parametrize("syntax", ["compact", "explicit", "symmetric", "rightonly"])
+def test_identical_lists_with_repeated_elements_use_shortcut(syntax):
+    class _Item:
+        def __init__(self, value, counter):
+            self.value = value
+            self.counter = counter
+
+        def __ne__(self, other):
+            self.counter[0] += 1
+            return not isinstance(other, _Item) or self.value != other.value
+
+    differ = JsonDiffer(syntax=syntax)
+    counter = [0]
+    a = [_Item("x", counter), _Item("x", counter), _Item("y", counter)]
+    b = [_Item("x", counter), _Item("x", counter), _Item("y", counter)]
+
+    assert differ.diff(a, b) == {}
+    assert counter[0] == 3  # LCS matrix + backtracking would compare 12 pairs
+    assert differ.similarity(a, b) == 1.0
+    assert counter[0] == 6
+
+
+def test_list_diff_shortcut_skipped_when_obj_diff_overridden():
+    class StrictNumberDiffer(JsonDiffer):
+        def _obj_diff(self, a, b, exclude_paths=None, path=""):
+            if type(a) is not type(b):
+                return self.options.syntax.emit_value_diff(a, b, 0.0), 0.0
+            return super()._obj_diff(a, b, exclude_paths, path)
+
+    differ = StrictNumberDiffer()
+    assert differ.diff([1], [1.0]) == [1.0]
+    assert differ.similarity([1], [1.0]) == 0.0
+    assert differ.diff([{"a": 1}, {"a": 2}], [{"a": 1.0}, {"a": 2}]) == {0: {"a": 1.0}}
+    assert differ.similarity([{"a": 1}, {"a": 2}], [{"a": 1.0}, {"a": 2}]) == 0.75
+
+
 @pytest.mark.parametrize("syntax", ["compact", "symmetric", "rightonly"])  # explicit has no patch
 @pytest.mark.parametrize(("number", "boolean"), [(0, False), (1, True)])
 @pytest.mark.parametrize("shape", [lambda v: v, lambda v: {"value": v}, lambda v: [v]], ids=["value", "object", "list"])
