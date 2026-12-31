@@ -14,6 +14,8 @@ list. Code that reads this output with `yaml.unsafe_load` now gets lists instead
 of tuples. YAML diffs saved by older versions keep their tags and are read the
 same way as before.
 
+JSON list diffs now handle sorted keys and numeric escape prefixes correctly.
+
 ## 2.2.1 (Aug, 28th 2024)
 
 Protect Symbol.__eq__ by instance check
