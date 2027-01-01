@@ -53,6 +53,101 @@ def test_diff_distinguishes_booleans_from_numbers(syntax, number, boolean):
     assert differ.diff([number], [boolean]) != {}
 
 
+def test_identical_dom_lists_do_not_compare_leaves_exponentially():
+    """Identical childNodes lists take the linear shortcut, not the LCS matrix."""
+
+    class _Leaf:
+        def __init__(self, counter):
+            self.counter = counter
+
+        def __ne__(self, other):
+            self.counter[0] += 1
+            return not isinstance(other, _Leaf)
+
+    def build(depth, width, counter):
+        if depth == 0:
+            return {
+                "nodeName": "#text",
+                "nodeValue": _Leaf(counter),
+                "childNodes": [],
+                "attributes": {},
+            }
+        return {
+            "nodeName": "DIV",
+            "childNodes": [build(depth - 1, width, counter) for _ in range(width)],
+            "attributes": {},
+        }
+
+    # On master each list level multiplies comparisons by width * (width + 1).
+    depth, width = 8, 2
+    counter = [0]
+    before = build(depth, width, counter)
+    after = build(depth, width, counter)
+    assert diff(before, after) == {}
+    assert counter[0] <= width ** depth
+
+    assert diff([True], [1]) != {}
+
+
+@pytest.mark.parametrize("syntax", ["compact", "explicit", "symmetric", "rightonly"])
+def test_identical_lists_with_repeated_elements_use_shortcut(syntax):
+    class _Item:
+        def __init__(self, value, counter):
+            self.value = value
+            self.counter = counter
+
+        def __ne__(self, other):
+            self.counter[0] += 1
+            return not isinstance(other, _Item) or self.value != other.value
+
+    differ = JsonDiffer(syntax=syntax)
+    counter = [0]
+    a = [_Item("x", counter), _Item("x", counter), _Item("y", counter)]
+    b = [_Item("x", counter), _Item("x", counter), _Item("y", counter)]
+
+    assert differ.diff(a, b) == {}
+    assert counter[0] == 3  # LCS matrix + backtracking would compare 12 pairs
+    assert differ.similarity(a, b) == 1.0
+    assert counter[0] == 6
+
+
+def test_list_diff_shortcut_skipped_when_obj_diff_overridden():
+    class StrictNumberDiffer(JsonDiffer):
+        def _obj_diff(self, a, b, exclude_paths=None, path=""):
+            if type(a) is not type(b):
+                return self.options.syntax.emit_value_diff(a, b, 0.0), 0.0
+            return super()._obj_diff(a, b, exclude_paths, path)
+
+    differ = StrictNumberDiffer()
+    assert differ.diff([1], [1.0]) == [1.0]
+    assert differ.similarity([1], [1.0]) == 0.0
+    assert differ.diff([{"a": 1}, {"a": 2}], [{"a": 1.0}, {"a": 2}]) == {0: {"a": 1.0}}
+    assert differ.similarity([{"a": 1}, {"a": 2}], [{"a": 1.0}, {"a": 2}]) == 0.75
+
+
+def test_differing_lists_use_banded_alignment_and_preserve_repeated_order():
+    class _Item:
+        def __init__(self, value, counter):
+            self.value = value
+            self.counter = counter
+
+        def __ne__(self, other):
+            self.counter[0] += 1
+            return not isinstance(other, _Item) or self.value != other.value
+
+    counter = [0]
+    n = 40
+    a = [_Item(i, counter) for i in range(n)]
+    b = [_Item(i, counter) for i in range(n)]
+    b[n // 2] = _Item(-1, counter)
+
+    assert diff(a, b) == {delete: [n // 2], insert: [(n // 2, b[n // 2])]}
+    assert counter[0] < n * 6  # Full LCS compares n * n = 1600 pairs
+
+    assert diff(["x", "x", "y"], ["x", "y"]) == {delete: [0]}
+    assert diff(["x", "y"], ["x", "x", "y"]) == {insert: [(0, "x")]}
+
+
 @pytest.mark.parametrize("syntax", ["compact", "symmetric", "rightonly"])  # explicit has no patch
 @pytest.mark.parametrize(("number", "boolean"), [(0, False), (1, True)])
 @pytest.mark.parametrize("shape", [lambda v: v, lambda v: {"value": v}, lambda v: [v]], ids=["value", "object", "list"])

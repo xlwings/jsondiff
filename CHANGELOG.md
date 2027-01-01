@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Diffing lists that are identical now skips the quadratic list alignment, so
+comparing large, deeply nested JSON such as DOM trees finishes in well under a
+second instead of not finishing at all. Diff output is unchanged.
+
 `jdiff` now lets the JSON and YAML loaders decode input files instead of using
 the system's default text encoding. This also applies to `--patch`. Files in
 a local encoding such as Windows-1252 may fail to load or be read differently.
